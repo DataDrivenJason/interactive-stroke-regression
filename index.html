@@ -1,87 +1,67 @@
 <!DOCTYPE html>
-<html lang="en">
+<html>
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Stroke Regression - Interactive Teaser</title>
+    <title>Stroke Regression - Teaser</title>
     <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-        
         body {
             font-family: Arial, sans-serif;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            min-height: 100vh;
+            background: #f0f0f0;
+            margin: 0;
+            padding: 20px;
             display: flex;
             justify-content: center;
             align-items: center;
-            padding: 20px;
+            min-height: 100vh;
         }
         
         .container {
             background: white;
-            border-radius: 15px;
-            box-shadow: 0 10px 40px rgba(0,0,0,0.2);
-            padding: 40px;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
             max-width: 900px;
-            width: 100%;
         }
         
         h1 {
+            text-align: center;
             color: #333;
-            text-align: center;
-            margin-bottom: 10px;
-        }
-        
-        .subtitle {
-            text-align: center;
-            color: #666;
-            margin-bottom: 30px;
-            font-size: 14px;
         }
         
         canvas {
             display: block;
+            margin: 20px auto;
             border: 1px solid #ddd;
-            margin: 0 auto;
             background: white;
             cursor: pointer;
-            transition: box-shadow 0.3s ease;
-        }
-        
-        canvas:hover {
-            box-shadow: 0 0 20px rgba(102, 126, 234, 0.4);
         }
         
         .message {
             text-align: center;
-            margin-top: 20px;
-            font-size: 16px;
-            color: #667eea;
+            font-size: 18px;
             font-weight: bold;
+            color: #4CAF50;
+            margin: 20px 0;
             animation: pulse 2s infinite;
         }
         
         @keyframes pulse {
             0%, 100% { opacity: 1; }
-            50% { opacity: 0.6; }
+            50% { opacity: 0.5; }
         }
         
         .stats {
             display: grid;
             grid-template-columns: repeat(4, 1fr);
             gap: 15px;
-            margin-top: 30px;
+            margin: 20px 0;
         }
         
         .stat {
             background: #f9f9f9;
             padding: 15px;
-            border-left: 4px solid #667eea;
             text-align: center;
+            border-left: 4px solid #4CAF50;
         }
         
         .stat-label {
@@ -97,54 +77,33 @@
             margin-top: 5px;
         }
         
-        .info {
-            background: #e8f5e9;
-            padding: 15px;
-            border-radius: 5px;
-            margin-top: 20px;
-            font-size: 14px;
-            line-height: 1.6;
+        button {
             display: none;
-        }
-        
-        .info.show {
-            display: block;
-        }
-        
-        .reset-btn {
-            display: none;
-            margin-top: 20px;
+            margin: 20px auto;
             padding: 10px 20px;
-            background: #667eea;
+            background: #4CAF50;
             color: white;
             border: none;
             border-radius: 5px;
             cursor: pointer;
-            font-size: 14px;
+            font-size: 16px;
             font-weight: bold;
         }
         
-        .reset-btn.show {
+        button.show {
             display: block;
-        }
-        
-        .reset-btn:hover {
-            background: #5568d3;
         }
     </style>
 </head>
 <body>
     <div class="container">
         <h1>🏥 Stroke Outcome Prediction</h1>
-        <p class="subtitle">Interactive regression visualization</p>
         
         <canvas id="canvas" width="800" height="500"></canvas>
         
-        <div class="message" id="message">
-            👆 Click to Explore
-        </div>
+        <div class="message" id="message">👆 CLICK TO EXPLORE</div>
         
-        <div class="stats" id="stats">
+        <div class="stats">
             <div class="stat">
                 <div class="stat-label">R² (Fit)</div>
                 <div class="stat-value" id="r2">-</div>
@@ -163,64 +122,43 @@
             </div>
         </div>
         
-        <div class="info" id="info">
-            <strong>What This Shows:</strong><br>
-            X-axis: NIHSS Score (baseline stroke severity, 0-42)<br>
-            Y-axis: mRS at 90 Days (functional outcome, 0-6)<br><br>
-            <strong>Interpretation:</strong> Higher baseline stroke severity strongly predicts worse functional outcomes—validated for clinical risk stratification.
-        </div>
-        
-        <button class="reset-btn" id="resetBtn" onclick="resetVisualization()">↻ Reset</button>
+        <button id="resetBtn" onclick="reset()">↻ Reset</button>
     </div>
 
     <script>
         const canvas = document.getElementById('canvas');
         const ctx = canvas.getContext('2d');
-        const messageEl = document.getElementById('message');
-        const infoEl = document.getElementById('info');
-        const resetBtn = document.getElementById('resetBtn');
+        const msg = document.getElementById('message');
+        const btn = document.getElementById('resetBtn');
         
-        let isExploded = false;
-        let animationProgress = 0;
+        let clicked = false;
+        let progress = 0;
         
-        // Generate synthetic data
-        function generateData(n = 150) {
-            const data = [];
-            for (let i = 0; i < n; i++) {
-                const x = Math.random() * 42;
-                const noise = (Math.random() - 0.5) * 8;
-                const y = Math.max(0, Math.min(6, 0.05 * x + 0.5 + noise));
-                data.push({x, y});
-            }
-            return data;
-        }
-        
-        // Calculate regression
-        function regression(data) {
-            const n = data.length;
-            let sx = 0, sy = 0, sxy = 0, sx2 = 0, sy2 = 0;
-            
-            data.forEach(d => {
-                sx += d.x;
-                sy += d.y;
-                sxy += d.x * d.y;
-                sx2 += d.x * d.x;
-                sy2 += d.y * d.y;
+        // Data
+        const data = [];
+        for (let i = 0; i < 150; i++) {
+            data.push({
+                x: Math.random() * 42,
+                y: Math.max(0, Math.min(6, 0.05 * (Math.random() * 42) + 0.5 + (Math.random() - 0.5) * 8))
             });
-            
-            const slope = (n * sxy - sx * sy) / (n * sx2 - sx * sx);
-            const intercept = (sy - slope * sx) / n;
-            const r = (n * sxy - sx * sy) / Math.sqrt((n * sx2 - sx * sx) * (n * sy2 - sy * sy));
-            const r2 = r * r;
-            
-            return {slope, intercept, r2};
         }
         
-        const data = generateData(150);
-        const reg = regression(data);
+        // Regression
+        const n = data.length;
+        let sx = 0, sy = 0, sxy = 0, sx2 = 0, sy2 = 0;
+        data.forEach(d => {
+            sx += d.x;
+            sy += d.y;
+            sxy += d.x * d.y;
+            sx2 += d.x * d.x;
+            sy2 += d.y * d.y;
+        });
+        const slope = (n * sxy - sx * sy) / (n * sx2 - sx * sx);
+        const intercept = (sy - slope * sx) / n;
+        const r = (n * sxy - sx * sy) / Math.sqrt((n * sx2 - sx * sx) * (n * sy2 - sy * sy));
+        const r2 = r * r;
         
-        // Draw initial state (single point)
-        function drawTeaser() {
+        function draw() {
             const pad = 60;
             const w = canvas.width - 2 * pad;
             const h = canvas.height - 2 * pad;
@@ -229,186 +167,141 @@
             ctx.fillStyle = 'white';
             ctx.fillRect(0, 0, canvas.width, canvas.height);
             
-            // Axes
-            ctx.strokeStyle = '#ccc';
-            ctx.lineWidth = 1;
-            ctx.beginPath();
-            ctx.moveTo(pad, canvas.height - pad);
-            ctx.lineTo(canvas.width - pad, canvas.height - pad);
-            ctx.moveTo(pad, canvas.height - pad);
-            ctx.lineTo(pad, pad);
-            ctx.stroke();
-            
-            // Labels
-            ctx.fillStyle = '#666';
-            ctx.font = '12px Arial';
-            ctx.textAlign = 'center';
-            ctx.fillText('NIHSS Score', canvas.width / 2, canvas.height - 20);
-            ctx.save();
-            ctx.translate(20, canvas.height / 2);
-            ctx.rotate(-Math.PI / 2);
-            ctx.fillText('mRS at 90 Days', 0, 0);
-            ctx.restore();
-            
-            // Single point (center-ish)
-            const pointX = pad + (20 / 42) * w;
-            const pointY = canvas.height - pad - (3 / 6) * h;
-            
-            ctx.fillStyle = '#FF5252';
-            ctx.beginPath();
-            ctx.arc(pointX, pointY, 8, 0, Math.PI * 2);
-            ctx.fill();
-            
-            // Text
-            ctx.fillStyle = '#333';
-            ctx.font = 'bold 16px Arial';
-            ctx.textAlign = 'center';
-            ctx.fillText('Click to Explore', canvas.width / 2, 50);
-        }
-        
-        // Draw full visualization
-        function drawFull(progress) {
-            const pad = 60;
-            const w = canvas.width - 2 * pad;
-            const h = canvas.height - 2 * pad;
-            
-            // Clear
-            ctx.fillStyle = 'white';
-            ctx.fillRect(0, 0, canvas.width, canvas.height);
-            
-            // Grid
-            ctx.strokeStyle = '#eee';
-            ctx.lineWidth = 1;
-            for (let i = 0; i <= 5; i++) {
-                const x = pad + (w / 5) * i;
-                const y = canvas.height - pad - (h / 5) * i;
+            if (!clicked) {
+                // Teaser: single point
+                ctx.strokeStyle = '#999';
+                ctx.lineWidth = 1;
                 ctx.beginPath();
-                ctx.moveTo(x, canvas.height - pad);
-                ctx.lineTo(x, pad);
+                ctx.moveTo(pad, canvas.height - pad);
+                ctx.lineTo(canvas.width - pad, canvas.height - pad);
+                ctx.moveTo(pad, canvas.height - pad);
+                ctx.lineTo(pad, pad);
                 ctx.stroke();
-                ctx.beginPath();
-                ctx.moveTo(pad, y);
-                ctx.lineTo(canvas.width - pad, y);
-                ctx.stroke();
-            }
-            
-            // Axes
-            ctx.strokeStyle = '#333';
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.moveTo(pad, canvas.height - pad);
-            ctx.lineTo(canvas.width - pad, canvas.height - pad);
-            ctx.moveTo(pad, canvas.height - pad);
-            ctx.lineTo(pad, pad);
-            ctx.stroke();
-            
-            // Labels
-            ctx.fillStyle = '#333';
-            ctx.font = 'bold 14px Arial';
-            ctx.textAlign = 'center';
-            ctx.fillText('NIHSS Score (0-42)', canvas.width / 2, canvas.height - 20);
-            ctx.save();
-            ctx.translate(20, canvas.height / 2);
-            ctx.rotate(-Math.PI / 2);
-            ctx.fillText('mRS at 90 Days (0-6)', 0, 0);
-            ctx.restore();
-            
-            // Tick labels
-            ctx.font = '12px Arial';
-            for (let i = 0; i <= 5; i++) {
-                const x = pad + (w / 5) * i;
-                ctx.textAlign = 'center';
-                ctx.fillText(Math.round((42 / 5) * i), x, canvas.height - pad + 25);
-                const y = canvas.height - pad - (h / 5) * i;
-                ctx.textAlign = 'right';
-                ctx.fillText(i, pad - 15, y + 5);
-            }
-            
-            // Regression line
-            ctx.strokeStyle = '#2196F3';
-            ctx.lineWidth = 3;
-            ctx.beginPath();
-            for (let x = 0; x <= 42; x += 1) {
-                const y = Math.min(6, Math.max(0, reg.slope * x + reg.intercept));
-                const cx = pad + (x / 42) * w;
-                const cy = canvas.height - pad - (y / 6) * h;
-                if (x === 0) ctx.moveTo(cx, cy);
-                else ctx.lineTo(cx, cy);
-            }
-            ctx.stroke();
-            
-            // Data points
-            ctx.fillStyle = '#FF5252';
-            const numPoints = Math.floor(data.length * progress);
-            for (let i = 0; i < numPoints; i++) {
-                const d = data[i];
-                const cx = pad + (d.x / 42) * w;
-                const cy = canvas.height - pad - (d.y / 6) * h;
-                ctx.beginPath();
-                ctx.arc(cx, cy, 4, 0, Math.PI * 2);
-                ctx.fill();
-            }
-        }
-        
-        // Animation loop
-        function animate() {
-            if (!isExploded) {
-                drawTeaser();
-            } else {
-                animationProgress = Math.min(1, animationProgress + 0.02);
-                drawFull(animationProgress);
                 
-                if (animationProgress < 1) {
-                    requestAnimationFrame(animate);
-                } else {
-                    updateStats();
+                // Center point
+                const cx = pad + (20 / 42) * w;
+                const cy = canvas.height - pad - (3 / 6) * h;
+                ctx.fillStyle = '#FF5252';
+                ctx.beginPath();
+                ctx.arc(cx, cy, 8, 0, Math.PI * 2);
+                ctx.fill();
+                
+            } else {
+                // Full visualization
+                
+                // Grid
+                ctx.strokeStyle = '#eee';
+                ctx.lineWidth = 1;
+                for (let i = 0; i <= 5; i++) {
+                    const x = pad + (w / 5) * i;
+                    const y = canvas.height - pad - (h / 5) * i;
+                    ctx.beginPath();
+                    ctx.moveTo(x, canvas.height - pad);
+                    ctx.lineTo(x, pad);
+                    ctx.stroke();
+                    ctx.beginPath();
+                    ctx.moveTo(pad, y);
+                    ctx.lineTo(canvas.width - pad, y);
+                    ctx.stroke();
+                }
+                
+                // Axes
+                ctx.strokeStyle = '#333';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(pad, canvas.height - pad);
+                ctx.lineTo(canvas.width - pad, canvas.height - pad);
+                ctx.moveTo(pad, canvas.height - pad);
+                ctx.lineTo(pad, pad);
+                ctx.stroke();
+                
+                // Labels
+                ctx.fillStyle = '#333';
+                ctx.font = 'bold 14px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText('NIHSS Score (0-42)', canvas.width / 2, canvas.height - 20);
+                ctx.save();
+                ctx.translate(20, canvas.height / 2);
+                ctx.rotate(-Math.PI / 2);
+                ctx.fillText('mRS at 90 Days (0-6)', 0, 0);
+                ctx.restore();
+                
+                // Tick labels
+                ctx.font = '12px Arial';
+                for (let i = 0; i <= 5; i++) {
+                    const x = pad + (w / 5) * i;
+                    ctx.textAlign = 'center';
+                    ctx.fillText(Math.round((42 / 5) * i), x, canvas.height - pad + 25);
+                    const y = canvas.height - pad - (h / 5) * i;
+                    ctx.textAlign = 'right';
+                    ctx.fillText(i, pad - 15, y + 5);
+                }
+                
+                // Regression line
+                ctx.strokeStyle = '#2196F3';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                for (let x = 0; x <= 42; x++) {
+                    const y = Math.min(6, Math.max(0, slope * x + intercept));
+                    const cx = pad + (x / 42) * w;
+                    const cy = canvas.height - pad - (y / 6) * h;
+                    if (x === 0) ctx.moveTo(cx, cy);
+                    else ctx.lineTo(cx, cy);
+                }
+                ctx.stroke();
+                
+                // Data points
+                ctx.fillStyle = '#FF5252';
+                const numPoints = Math.floor(data.length * progress);
+                for (let i = 0; i < numPoints; i++) {
+                    const d = data[i];
+                    const cx = pad + (d.x / 42) * w;
+                    const cy = canvas.height - pad - (d.y / 6) * h;
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, 4, 0, Math.PI * 2);
+                    ctx.fill();
                 }
             }
+        }
+        
+        function animate() {
+            draw();
             
-            if (isExploded && animationProgress === 1) {
-                requestAnimationFrame(animate);
-            } else if (!isExploded) {
-                requestAnimationFrame(animate);
+            if (clicked && progress < 1) {
+                progress += 0.02;
+                setTimeout(animate, 30);
+            } else if (clicked && progress >= 1) {
+                msg.style.display = 'none';
+                btn.classList.add('show');
+                document.getElementById('r2').textContent = r2.toFixed(3);
+                document.getElementById('slope').textContent = slope.toFixed(3);
+                document.getElementById('intercept').textContent = intercept.toFixed(3);
+                document.getElementById('n').textContent = n;
             }
         }
         
-        function updateStats() {
-            document.getElementById('r2').textContent = reg.r2.toFixed(3);
-            document.getElementById('slope').textContent = reg.slope.toFixed(3);
-            document.getElementById('intercept').textContent = reg.intercept.toFixed(3);
-            document.getElementById('n').textContent = data.length;
-        }
+        canvas.onclick = function() {
+            if (!clicked) {
+                clicked = true;
+                msg.textContent = '✨ Revealing...';
+                animate();
+            }
+        };
         
-        function resetVisualization() {
-            isExploded = false;
-            animationProgress = 0;
-            messageEl.textContent = '👆 Click to Explore';
-            messageEl.style.display = 'block';
-            infoEl.classList.remove('show');
-            resetBtn.classList.remove('show');
+        function reset() {
+            clicked = false;
+            progress = 0;
+            msg.style.display = 'block';
+            msg.textContent = '👆 CLICK TO EXPLORE';
+            btn.classList.remove('show');
             document.getElementById('r2').textContent = '-';
             document.getElementById('slope').textContent = '-';
             document.getElementById('intercept').textContent = '-';
             document.getElementById('n').textContent = '-';
-            drawTeaser();
+            draw();
         }
         
-        // Click handler
-        canvas.addEventListener('click', function() {
-            if (!isExploded) {
-                isExploded = true;
-                messageEl.textContent = '✨ Revealing data...';
-                setTimeout(() => {
-                    messageEl.style.display = 'none';
-                    infoEl.classList.add('show');
-                    resetBtn.classList.add('show');
-                }, 500);
-            }
-        });
-        
-        // Initial draw
-        drawTeaser();
-        animate();
+        draw();
     </script>
 </body>
 </html>
